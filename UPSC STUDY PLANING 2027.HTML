@@ -1,0 +1,188 @@
+
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UPSC Study Tracker V2</title>
+<style>
+*{box-sizing:border-box}
+body{font-family:Arial,sans-serif;background:#eef2f7;margin:0;padding:15px;color:#172033}
+.container{max-width:600px;margin:auto}
+.card{background:white;padding:17px;border-radius:14px;margin:13px 0;box-shadow:0 3px 12px #0001}
+h2{color:#173b70;text-align:center}
+select,button{width:100%;padding:13px;margin-top:10px;border:0;border-radius:9px;font-size:15px}
+select{border:1px solid #ccd5e1;background:white}
+button{background:#147d50;color:white;font-weight:bold}
+.stop{background:#c0392b}
+.download{background:#245da8}
+.timer{text-align:center;font-size:34px;font-weight:bold;margin:15px}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.stat{background:#edf3fa;padding:15px;border-radius:10px;text-align:center}
+.stat b{display:block;font-size:22px;color:#173b70;margin-top:6px}
+h3{margin-top:5px}
+.item{padding:10px 0;border-bottom:1px solid #ddd;font-size:14px}
+.small{color:#667085;font-size:12px}
+</style>
+</head>
+<body>
+<div class="container">
+
+<h2>UPSC STUDY TRACKER</h2>
+<p style="text-align:center">Personal Study Management System</p>
+
+<div class="card">
+<h3>Study Attendance</h3>
+<select id="subject">
+<option>Polity</option>
+<option>History</option>
+<option>Geography</option>
+<option>Economy</option>
+<option>Environment</option>
+<option>Science & Technology</option>
+<option>Current Affairs</option>
+<option>Art & Culture</option>
+<option>CSAT</option>
+</select>
+<button onclick="startStudy()">STUDY IN</button>
+<button class="stop" onclick="stopStudy()">STUDY OUT</button>
+<div class="timer" id="timer">00:00:00</div>
+<p id="status" style="text-align:center">Waiting to Start</p>
+</div>
+
+<div class="card">
+<h3>Study Dashboard</h3>
+<div class="stats">
+<div class="stat">Today Study<b id="today">0h 0m</b></div>
+<div class="stat">Weekly Study<b id="week">0h 0m</b></div>
+<div class="stat">Monthly Study<b id="month">0h 0m</b></div>
+<div class="stat">Total Sessions<b id="sessions">0</b></div>
+</div>
+</div>
+
+<div class="card">
+<h3>Subject Wise Report</h3>
+<div id="subjects">No records yet</div>
+</div>
+
+<div class="card">
+<h3>Attendance History</h3>
+<div id="history">No records yet</div>
+</div>
+
+<div class="card">
+<h3>Excel Report</h3>
+<p class="small">अपनी पूरी Study History Excel-compatible CSV में डाउनलोड करें।</p>
+<button class="download" onclick="exportExcel()">DOWNLOAD EXCEL REPORT</button>
+</div>
+
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const KEY="studyRecords";
+let logs=JSON.parse(localStorage.getItem(KEY)||"[]");
+let active=JSON.parse(localStorage.getItem("studyActive")||"null");
+
+function save(){
+ localStorage.setItem(KEY,JSON.stringify(logs));
+ localStorage.setItem("studyActive",JSON.stringify(active));
+}
+function dateKey(d){
+ return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+}
+function fmt(ms){
+ let s=Math.floor(ms/1000);
+ let h=Math.floor(s/3600);
+ let m=Math.floor(s%3600/60);
+ let r=s%60;
+ return [h,m,r].map(x=>String(x).padStart(2,"0")).join(":");
+}
+function human(ms){
+ let m=Math.floor(ms/60000);
+ return Math.floor(m/60)+"h "+m%60+"m";
+}
+function weekStart(){
+ let d=new Date();
+ d.setHours(0,0,0,0);
+ d.setDate(d.getDate()-((d.getDay()+6)%7));
+ return d;
+}
+function total(arr){
+ return arr.reduce((a,x)=>a+Number(x.duration||0),0);
+}
+function startStudy(){
+ if(active){alert("Study already started!");return;}
+ active={subject:$("subject").value,start:Date.now()};
+ save();render();
+}
+function stopStudy(){
+ if(!active){alert("Please start studying first!");return;}
+ let end=Date.now();
+ logs.push({
+ subject:active.subject,
+ start:active.start,
+ end:end,
+ duration:end-active.start,
+ day:dateKey(new Date(active.start))
+ });
+ active=null;
+ save();render();
+}
+function render(){
+ if(active){
+  $("status").innerText="Studying: "+active.subject;
+  $("timer").innerText=fmt(Date.now()-active.start);
+ }else{
+  $("status").innerText="Ready for Study";
+  $("timer").innerText="00:00:00";
+ }
+ let now=new Date();
+ let today=dateKey(now);
+ let week=weekStart();
+ let month=today.slice(0,7);
+ let daily=logs.filter(x=>x.day===today);
+ let weekly=logs.filter(x=>x.day>=dateKey(week)&&x.day<=today);
+ let monthly=logs.filter(x=>x.day.startsWith(month));
+ $("today").innerText=human(total(daily));
+ $("week").innerText=human(total(weekly));
+ $("month").innerText=human(total(monthly));
+ $("sessions").innerText=logs.length;
+ let map={};
+ logs.forEach(x=>{
+  map[x.subject]=(map[x.subject]||0)+Number(x.duration);
+ });
+ $("subjects").innerHTML=Object.keys(map).length?
+ Object.keys(map).map(s=>`<div class="item"><b>${s}</b><br>${human(map[s])}</div>`).join("")
+ :"No records yet";
+ $("history").innerHTML=logs.length?
+ logs.slice().reverse().map(x=>
+ `<div class="item"><b>${x.subject}</b><br>
+ ${x.day} | ${human(x.duration)}</div>`
+ ).join("")
+ :"No records yet";
+}
+function exportExcel(){
+ let rows=[["Date","Subject","Start Time","End Time","Duration Minutes"]];
+ logs.forEach(x=>{
+  rows.push([
+   x.day,x.subject,
+   new Date(x.start).toLocaleTimeString(),
+   new Date(x.end).toLocaleTimeString(),
+   Math.round(x.duration/60000)
+  ]);
+ });
+ let csv="\uFEFF"+rows.map(row=>row.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(",")).join("\r\n");
+ let blob=new Blob([csv],{type:"text/csv;charset=utf-8;"});
+ let url=URL.createObjectURL(blob);
+ let a=document.createElement("a");
+ a.href=url;
+ a.download="UPSC_Study_Report.csv";
+ a.click();
+ setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+render();
+setInterval(render,1000);
+</script>
+</body>
+</html>
